@@ -24,6 +24,19 @@ jobs:
           head -c 500 body; echo "::error::aragnews.mn/api/health is down (HTTP $code)"; exit 1
       # The newsroom, https://dash.aragnews.mn, opens only from Mongolia, so it can't be checked from GitHub directly.
       # /api/health above reaches WordPress and its database through dash, so it fails when they are down.
+      # Hostinger renews both Let's Encrypt certificates about a month before they end. Cloudflare hides them, so ask the
+      # server itself once a day: fewer than 14 days left means the renewal failed (arag-news docs/DEPLOY.md).
+      - name: server certificates have 14 days or more
+        if: always()
+        env:
+          ORIGIN_IP: ${{ secrets.ORIGIN_IP }}
+        run: |
+          [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$(date -u +%H%M)" \< "0010" ] || exit 0
+          for h in aragnews.mn dash.aragnews.mn; do
+            crt=$(echo | timeout 20 openssl s_client -connect "$ORIGIN_IP:443" -servername "$h" 2>/dev/null | openssl x509 2>/dev/null) || { echo "$h: no answer, tried again tomorrow"; continue; }
+            echo "$h: $(echo "$crt" | openssl x509 -noout -enddate)"
+            echo "$crt" | openssl x509 -noout -checkend $((14*86400)) || { echo "::error::$h certificate on the server ends within 14 days"; exit 1; }
+          done
       # GitHub turns off schedules in a public repo after 60 days without activity; re-enable daily.
       - name: keep the schedule on
         if: always() && github.event_name == 'schedule'
