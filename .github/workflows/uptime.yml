@@ -22,15 +22,8 @@ jobs:
             echo "try $i: HTTP $code"; sleep 20
           done
           head -c 500 body; echo "::error::aragnews.mn/api/health is down (HTTP $code)"; exit 1
-      - name: https://dash.aragnews.mn/wp-login.php (newsroom login)
-        if: always()
-        run: |
-          for i in 1 2 3; do
-            code=$(curl -s -o body -w '%{http_code}' -m 20 https://dash.aragnews.mn/wp-login.php || true)
-            if [ "$code" = 200 ] && grep -q 'user_login' body; then echo "ok"; exit 0; fi
-            echo "try $i: HTTP $code"; sleep 20
-          done
-          echo "::error::dash.aragnews.mn/wp-login.php is down (HTTP $code)"; exit 1
+      # The newsroom, https://dash.aragnews.mn, opens only from Mongolia, so it can't be checked from GitHub directly.
+      # /api/health above reaches WordPress and its database through dash, so it fails when they are down.
       # GitHub turns off schedules in a public repo after 60 days without activity; re-enable daily.
       - name: keep the schedule on
         if: always() && github.event_name == 'schedule'
