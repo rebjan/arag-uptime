@@ -1,0 +1,41 @@
+# Uptime monitor for Arag News (rebjan/arag-news docs/DEPLOY.md «Analytics and uptime»).
+# Every 5 minutes (GitHub may run it 5–15 minutes late). A failed run = a site is down, and GitHub
+# e-mails the account that last edited this schedule (Settings → Notifications → Actions).
+# Public repo on purpose: Actions minutes are free here.
+name: uptime
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: https://aragnews.mn/api/health (site + WordPress + DB)
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o body -w '%{http_code}' -m 20 https://aragnews.mn/api/health || true)
+            if [ "$code" = 200 ] && grep -q '"status":"ok"' body; then echo "ok"; exit 0; fi
+            echo "try $i: HTTP $code"; sleep 20
+          done
+          head -c 500 body; echo "::error::aragnews.mn/api/health is down (HTTP $code)"; exit 1
+      - name: https://dash.aragnews.mn/wp-login.php (newsroom login)
+        if: always()
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o body -w '%{http_code}' -m 20 https://dash.aragnews.mn/wp-login.php || true)
+            if [ "$code" = 200 ] && grep -q 'user_login' body; then echo "ok"; exit 0; fi
+            echo "try $i: HTTP $code"; sleep 20
+          done
+          echo "::error::dash.aragnews.mn/wp-login.php is down (HTTP $code)"; exit 1
+      # GitHub turns off schedules in a public repo after 60 days without activity; re-enable daily.
+      - name: keep the schedule on
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$(date -u +%H%M)" \< "0010" ] || exit 0
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/uptime.yml/enable"
