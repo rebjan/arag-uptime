@@ -5,7 +5,7 @@
 name: uptime
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "3-58/5 * * * *"  # not on the hour, when GitHub drops the most scheduled runs
   workflow_dispatch:
 permissions:
   actions: write
